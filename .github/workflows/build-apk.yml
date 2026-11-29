@@ -3,6 +3,8 @@ on:
   workflow_dispatch:
   push:
     paths: ['Mangagiste/web/**', '.github/workflows/build-apk.yml']
+permissions:
+  contents: write
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -25,3 +27,12 @@ jobs:
         with:
           name: Mangagiste-local-apk
           path: Mangagiste/web/android/app/build/outputs/apk/debug/app-debug.apk
+      - name: Publier l'APK dans le dépôt
+        working-directory: .
+        run: |
+          cp Mangagiste/web/android/app/build/outputs/apk/debug/app-debug.apk Mangagiste/Mangagiste-local.apk
+          git config user.name "github-actions"
+          git config user.email "actions@github.com"
+          git add Mangagiste/Mangagiste-local.apk
+          git commit -m "APK local (sans serveur)" || exit 0
+          git push
