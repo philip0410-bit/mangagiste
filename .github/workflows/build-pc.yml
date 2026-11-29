@@ -1,0 +1,35 @@
+name: Build PC local
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: Mangagiste/web
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: npx vite build --mode playstore
+      - run: |
+          rm -rf desktop/dist
+          cp -r dist desktop/dist
+          cd desktop
+          npm ci
+          npm run package
+      - name: Zip
+        run: |
+          cd desktop/release
+          7z a -tzip ../../Mangagiste-PC-local.zip Mangagiste-win32-x64
+      - name: Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release delete pc-local --yes --cleanup-tag || true
+          gh release create pc-local Mangagiste-PC-local.zip --title "Mangagiste PC (local)" --notes "Version PC sans identifiant ni serveur"
