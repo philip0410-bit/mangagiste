@@ -1,0 +1,460 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Mangagiste - Console Admin</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 20px;
+        }
+        .container {
+            max-width: 800px;
+            margin: 0 auto;
+            background: white;
+            border-radius: 12px;
+            padding: 30px;
+            box-shadow: 0 10px 40px rgba(0,0,0,0.2);
+        }
+        h1 {
+            color: #667eea;
+            margin-bottom: 10px;
+            font-size: 28px;
+        }
+        .warning {
+            background: #fff3cd;
+            border: 1px solid #ffc107;
+            padding: 15px;
+            border-radius: 8px;
+            margin: 20px 0;
+            color: #856404;
+        }
+        button {
+            background: #667eea;
+            color: white;
+            border: none;
+            padding: 12px 24px;
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 16px;
+            margin: 10px 5px;
+            transition: all 0.3s;
+        }
+        button:hover {
+            background: #5568d3;
+            transform: translateY(-2px);
+        }
+        button.danger {
+            background: #dc3545;
+        }
+        button.danger:hover {
+            background: #c82333;
+        }
+        button.success {
+            background: #28a745;
+        }
+        button.success:hover {
+            background: #218838;
+        }
+        #output {
+            background: #f8f9fa;
+            border: 1px solid #dee2e6;
+            border-radius: 8px;
+            padding: 20px;
+            margin-top: 20px;
+            font-family: 'Courier New', monospace;
+            white-space: pre-wrap;
+            max-height: 400px;
+            overflow-y: auto;
+        }
+        .user-card {
+            background: #f8f9fa;
+            border: 2px solid #dee2e6;
+            border-radius: 8px;
+            padding: 15px;
+            margin: 10px 0;
+        }
+        .user-card h3 {
+            color: #495057;
+            margin-bottom: 10px;
+        }
+        .user-card p {
+            margin: 5px 0;
+            color: #6c757d;
+        }
+        input {
+            width: 100%;
+            padding: 10px;
+            border: 1px solid #dee2e6;
+            border-radius: 6px;
+            margin: 10px 0;
+            font-size: 14px;
+        }
+        .section {
+            margin: 30px 0;
+            padding: 20px;
+            border: 2px solid #e9ecef;
+            border-radius: 8px;
+        }
+        .section h2 {
+            color: #495057;
+            margin-bottom: 15px;
+            font-size: 20px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🔧 Mangagiste - Console Admin</h1>
+        <p style="color: #6c757d; margin-bottom: 20px;">Outil de récupération et gestion des comptes utilisateur</p>
+
+        <div class="warning">
+            ⚠️ <strong>Attention :</strong> Cet outil accède directement à IndexedDB. Utilisez-le uniquement si vous ne pouvez pas vous connecter normalement.
+        </div>
+
+        <div class="section">
+            <h2>📋 1. Voir tous les utilisateurs</h2>
+            <button onclick="listUsers()">AFFICHER LES UTILISATEURS</button>
+        </div>
+
+        <div class="section">
+            <h2>🔑 2. Réinitialiser un mot de passe</h2>
+            <input type="email" id="resetEmail" placeholder="Email de l'utilisateur">
+            <input type="password" id="newPassword" placeholder="Nouveau mot de passe">
+            <button class="success" onclick="resetPassword()">RÉINITIALISER MOT DE PASSE</button>
+        </div>
+
+        <div class="section">
+            <h2>➕ 3. Créer un nouvel utilisateur</h2>
+            <input type="text" id="newUsername" placeholder="Nom d'utilisateur">
+            <input type="email" id="newEmail" placeholder="Email">
+            <input type="password" id="newPass" placeholder="Mot de passe">
+            <button class="success" onclick="createUser()">CRÉER UTILISATEUR</button>
+        </div>
+
+        <div class="section">
+            <h2>🗑️ 4. Supprimer un utilisateur</h2>
+            <input type="email" id="deleteEmail" placeholder="Email de l'utilisateur à supprimer">
+            <button class="danger" onclick="deleteUser()">SUPPRIMER UTILISATEUR</button>
+        </div>
+
+        <div class="section">
+            <h2>📊 5. Statistiques de la base de données</h2>
+            <button onclick="showStats()">AFFICHER STATISTIQUES</button>
+        </div>
+
+        <div id="output"></div>
+    </div>
+
+    <script>
+        function log(message, type = 'info') {
+            const output = document.getElementById('output');
+            const timestamp = new Date().toLocaleTimeString();
+            const colors = {
+                info: '#0066cc',
+                success: '#28a745',
+                error: '#dc3545',
+                warning: '#ffc107'
+            };
+            output.innerHTML += `<div style="color: ${colors[type]};">[${timestamp}] ${message}</div>`;
+            output.scrollTop = output.scrollHeight;
+        }
+
+        function clearLog() {
+            document.getElementById('output').innerHTML = '';
+        }
+
+        async function openDB() {
+            return new Promise((resolve, reject) => {
+                const request = indexedDB.open('MangagisteDB');
+                
+                request.onsuccess = (event) => {
+                    log('✓ Base de données ouverte', 'success');
+                    resolve(event.target.result);
+                };
+                
+                request.onerror = (event) => {
+                    log(`✗ Erreur ouverture DB: ${event.target.error}`, 'error');
+                    reject(event.target.error);
+                };
+                
+                request.onblocked = () => {
+                    log('⚠️ Base de données bloquée - fermez tous les autres onglets Mangagiste', 'warning');
+                };
+            });
+        }
+
+        async function listUsers() {
+            clearLog();
+            log('🔍 Vérification de la base de données...', 'info');
+            
+            try {
+                // Vérifier si la DB existe
+                const databases = await indexedDB.databases();
+                log(`Bases disponibles: ${databases.map(db => db.name).join(', ')}`, 'info');
+                
+                const hasMangagisteDB = databases.some(db => db.name === 'MangagisteDB');
+                if (!hasMangagisteDB) {
+                    log('❌ MangagisteDB n\'existe pas encore!', 'error');
+                    log('💡 Ouvrez d\'abord http://localhost:3001 pour créer la base', 'warning');
+                    return;
+                }
+
+                log('🔍 Récupération des utilisateurs...', 'info');
+                const db = await openDB();
+                
+                // Vérifier que la table users existe
+                if (!db.objectStoreNames.contains('users')) {
+                    log('❌ La table "users" n\'existe pas dans la base', 'error');
+                    log(`Tables disponibles: ${Array.from(db.objectStoreNames).join(', ')}`, 'info');
+                    return;
+                }
+                
+                const transaction = db.transaction(['users'], 'readonly');
+                const store = transaction.objectStore('users');
+                
+                const request = store.getAll();
+
+                request.onsuccess = (event) => {
+                    const users = event.target.result;
+                    
+                    if (!users || users.length === 0) {
+                        log('⚠️ Aucun utilisateur trouvé dans la base', 'warning');
+                        log('💡 Créez un compte via la page d\'inscription', 'info');
+                        return;
+                    }
+                    
+                    log(`✅ ${users.length} utilisateur(s) trouvé(s)\n`, 'success');
+                    
+                    users.forEach((user, index) => {
+                        log(`\n━━━━━━━━━━━━━━━━━━━━━━━━━━`, 'info');
+                        log(`👤 Utilisateur ${index + 1}:`, 'info');
+                        log(`   🆔 ID: ${user.id}`);
+                        log(`   👨 Username: ${user.username}`);
+                        log(`   📧 Email: ${user.email}`);
+                        log(`   📅 Créé le: ${new Date(user.createdAt).toLocaleString('fr-FR')}`);
+                        log(`   🔐 Hash: ${user.password.substring(0, 30)}...`);
+                    });
+                    
+                    log(`\n━━━━━━━━━━━━━━━━━━━━━━━━━━\n`, 'info');
+                };
+
+                request.onerror = (event) => {
+                    log(`❌ Erreur lors de la récupération: ${event.target.error}`, 'error');
+                };
+
+                transaction.onerror = (event) => {
+                    log(`❌ Erreur de transaction: ${event.target.error}`, 'error');
+                };
+
+                db.close();
+                
+            } catch (error) {
+                log(`❌ Erreur: ${error.message}`, 'error');
+                log(`Stack: ${error.stack}`, 'error');
+            }
+        }
+
+        async function resetPassword() {
+            const email = document.getElementById('resetEmail').value;
+            const newPassword = document.getElementById('newPassword').value;
+
+            if (!email || !newPassword) {
+                log('❌ Veuillez remplir tous les champs', 'error');
+                return;
+            }
+
+            clearLog();
+            log('🔄 Réinitialisation du mot de passe...', 'info');
+
+            try {
+                const db = await openDB();
+                const transaction = db.transaction(['users'], 'readwrite');
+                const store = transaction.objectStore('users');
+                const index = store.index('email');
+                const request = index.get(email);
+
+                request.onsuccess = () => {
+                    const user = request.result;
+                    if (!user) {
+                        log(`❌ Aucun utilisateur trouvé avec l'email: ${email}`, 'error');
+                        return;
+                    }
+
+                    const hashedPassword = btoa(newPassword);
+                    user.password = hashedPassword;
+                    
+                    const updateRequest = store.put(user);
+                    updateRequest.onsuccess = () => {
+                        log(`✅ Mot de passe réinitialisé pour ${email}`, 'success');
+                        log(`   Nouveau mot de passe: ${newPassword}`);
+                        log(`\n🎉 Vous pouvez maintenant vous connecter avec ce nouveau mot de passe !`, 'success');
+                    };
+                };
+
+                request.onerror = () => {
+                    log('❌ Erreur lors de la recherche de l\'utilisateur', 'error');
+                };
+            } catch (error) {
+                log(`❌ Erreur: ${error.message}`, 'error');
+            }
+        }
+
+        async function createUser() {
+            const username = document.getElementById('newUsername').value;
+            const email = document.getElementById('newEmail').value;
+            const password = document.getElementById('newPass').value;
+
+            if (!username || !email || !password) {
+                log('❌ Veuillez remplir tous les champs', 'error');
+                return;
+            }
+
+            clearLog();
+            log('➕ Création du nouvel utilisateur...', 'info');
+
+            try {
+                const db = await openDB();
+                const transaction = db.transaction(['users'], 'readwrite');
+                const store = transaction.objectStore('users');
+                
+                const hashedPassword = btoa(password);
+                const newUser = {
+                    email: email,
+                    password: hashedPassword,
+                    username: username,
+                    createdAt: new Date()
+                };
+
+                const request = store.add(newUser);
+                
+                request.onsuccess = () => {
+                    log(`✅ Utilisateur créé avec succès !`, 'success');
+                    log(`   ID: ${request.result}`);
+                    log(`   Username: ${username}`);
+                    log(`   Email: ${email}`);
+                    log(`   Mot de passe: ${password}`);
+                };
+
+                request.onerror = () => {
+                    log('❌ Erreur: Cet email existe peut-être déjà', 'error');
+                };
+            } catch (error) {
+                log(`❌ Erreur: ${error.message}`, 'error');
+            }
+        }
+
+        async function deleteUser() {
+            const email = document.getElementById('deleteEmail').value;
+
+            if (!email) {
+                log('❌ Veuillez entrer un email', 'error');
+                return;
+            }
+
+            if (!confirm(`⚠️ Êtes-vous sûr de vouloir supprimer l'utilisateur ${email} ?\n\nCette action est IRRÉVERSIBLE !`)) {
+                return;
+            }
+
+            clearLog();
+            log('🗑️ Suppression de l\'utilisateur...', 'warning');
+
+            try {
+                const db = await openDB();
+                const transaction = db.transaction(['users'], 'readwrite');
+                const store = transaction.objectStore('users');
+                const index = store.index('email');
+                const request = index.get(email);
+
+                request.onsuccess = () => {
+                    const user = request.result;
+                    if (!user) {
+                        log(`❌ Aucun utilisateur trouvé avec l'email: ${email}`, 'error');
+                        return;
+                    }
+
+                    const deleteRequest = store.delete(user.id);
+                    deleteRequest.onsuccess = () => {
+                        log(`✅ Utilisateur supprimé: ${email}`, 'success');
+                    };
+                };
+            } catch (error) {
+                log(`❌ Erreur: ${error.message}`, 'error');
+            }
+        }
+
+        async function showStats() {
+            clearLog();
+            log('📊 Récupération des statistiques...', 'info');
+
+            try {
+                const db = await openDB();
+                
+                // Compter les utilisateurs
+                const usersTransaction = db.transaction(['users'], 'readonly');
+                const usersStore = usersTransaction.objectStore('users');
+                const usersRequest = usersStore.count();
+
+                // Compter les mangas
+                const mangasTransaction = db.transaction(['mangas'], 'readonly');
+                const mangasStore = mangasTransaction.objectStore('mangas');
+                const mangasRequest = mangasStore.count();
+
+                usersRequest.onsuccess = () => {
+                    log(`\n👥 Utilisateurs: ${usersRequest.result}`, 'info');
+                };
+
+                mangasRequest.onsuccess = () => {
+                    log(`📚 Mangas: ${mangasRequest.result}`, 'info');
+                };
+
+                log(`\n📦 Base de données: MangagisteDB`, 'info');
+                log(`🌐 Origine: ${location.origin}`, 'info');
+            } catch (error) {
+                log(`❌ Erreur: ${error.message}`, 'error');
+            }
+        }
+
+        // Charger les stats au démarrage
+        window.onload = async () => {
+            log('🚀 Console Admin Mangagiste chargée', 'success');
+            log('🌐 URL actuelle: ' + window.location.href, 'info');
+            
+            try {
+                // Diagnostic IndexedDB
+                if (!window.indexedDB) {
+                    log('❌ IndexedDB n\'est pas supporté par ce navigateur!', 'error');
+                    return;
+                }
+                
+                log('✅ IndexedDB disponible', 'success');
+                
+                // Lister les bases de données
+                const databases = await indexedDB.databases();
+                log(`\n📦 Bases de données trouvées: ${databases.length}`, 'info');
+                databases.forEach(db => {
+                    log(`   • ${db.name} (version ${db.version})`, 'info');
+                });
+                
+                if (databases.length === 0) {
+                    log('\n⚠️ Aucune base de données trouvée!', 'warning');
+                    log('💡 Assurez-vous d\'avoir ouvert http://localhost:3001 au moins une fois', 'warning');
+                }
+                
+                log('\n💡 Cliquez sur "AFFICHER LES UTILISATEURS" pour voir vos comptes\n', 'info');
+                
+            } catch (error) {
+                log(`❌ Erreur diagnostic: ${error.message}`, 'error');
+            }
+        };
+    </script>
+</body>
+</html>

@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Mangagiste</string>
+    <string name="title_activity_main">Mangagiste</string>
+    <string name="package_name">con.ppedevelop.mangagiste</string>
+    <string name="custom_url_scheme">con.ppedevelop.mangagiste</string>
+</resources>

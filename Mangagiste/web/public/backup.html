@@ -1,0 +1,375 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Mangagiste - Backup & Restore</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background: linear-gradient(135deg, #f093fb 0%, #f5576c 100%);
+            min-height: 100vh;
+            padding: 20px;
+        }
+        .container {
+            max-width: 900px;
+            margin: 0 auto;
+            background: white;
+            border-radius: 16px;
+            padding: 40px;
+            box-shadow: 0 20px 60px rgba(0,0,0,0.3);
+        }
+        h1 {
+            color: #f5576c;
+            margin-bottom: 15px;
+            font-size: 32px;
+        }
+        .critical {
+            background: #ff4444;
+            color: white;
+            padding: 20px;
+            border-radius: 12px;
+            margin: 20px 0;
+            font-weight: bold;
+            font-size: 18px;
+        }
+        .success {
+            background: #00C851;
+            color: white;
+            padding: 20px;
+            border-radius: 12px;
+            margin: 20px 0;
+        }
+        button {
+            background: #f5576c;
+            color: white;
+            border: none;
+            padding: 16px 32px;
+            border-radius: 10px;
+            cursor: pointer;
+            font-size: 18px;
+            margin: 10px 5px;
+            transition: all 0.3s;
+            font-weight: bold;
+        }
+        button:hover {
+            background: #d43f56;
+            transform: translateY(-2px);
+            box-shadow: 0 5px 15px rgba(245,87,108,0.3);
+        }
+        button.download {
+            background: #00C851;
+        }
+        button.download:hover {
+            background: #009e40;
+        }
+        button.upload {
+            background: #33b5e5;
+        }
+        button.upload:hover {
+            background: #2a96c4;
+        }
+        #output {
+            background: #f8f9fa;
+            border: 2px solid #dee2e6;
+            border-radius: 12px;
+            padding: 25px;
+            margin-top: 20px;
+            font-family: 'Courier New', monospace;
+            white-space: pre-wrap;
+            max-height: 500px;
+            overflow-y: auto;
+            font-size: 14px;
+        }
+        .section {
+            margin: 30px 0;
+            padding: 25px;
+            border: 3px solid #f5576c;
+            border-radius: 12px;
+            background: #fff5f7;
+        }
+        .section h2 {
+            color: #f5576c;
+            margin-bottom: 15px;
+            font-size: 24px;
+        }
+        input[type="file"] {
+            display: none;
+        }
+        .file-label {
+            display: inline-block;
+            background: #33b5e5;
+            color: white;
+            padding: 16px 32px;
+            border-radius: 10px;
+            cursor: pointer;
+            font-size: 18px;
+            font-weight: bold;
+            transition: all 0.3s;
+        }
+        .file-label:hover {
+            background: #2a96c4;
+            transform: translateY(-2px);
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>💾 Mangagiste - Sauvegarde & Restauration</h1>
+        <p style="color: #6c757d; margin-bottom: 20px; font-size: 16px;">Protection et récupération de vos données</p>
+
+        <div class="critical">
+            ⚠️ DONNÉES PERDUES ? Utilisez cette page pour sauvegarder et restaurer vos données !
+        </div>
+
+        <div class="section">
+            <h2>💾 1. Sauvegarder TOUTES les données</h2>
+            <p style="margin-bottom: 15px;">Exporte TOUT : utilisateurs + mangas dans un fichier JSON</p>
+            <button class="download" onclick="exportAllData()">📥 TÉLÉCHARGER SAUVEGARDE COMPLÈTE</button>
+        </div>
+
+        <div class="section">
+            <h2>📤 2. Restaurer les données</h2>
+            <p style="margin-bottom: 15px;">Importe un fichier de sauvegarde et restaure tout</p>
+            <input type="file" id="importFile" accept=".json" onchange="importData()">
+            <label for="importFile" class="file-label">📤 CHOISIR FICHIER À RESTAURER</label>
+        </div>
+
+        <div class="section">
+            <h2>🔍 3. Voir les données actuelles</h2>
+            <button onclick="showCurrentData()">👀 AFFICHER DONNÉES ACTUELLES</button>
+        </div>
+
+        <div class="section">
+            <h2>🗑️ 4. Réinitialiser TOUT (Danger !)</h2>
+            <p style="margin-bottom: 15px; color: #dc3545; font-weight: bold;">⚠️ Supprime TOUTE la base de données !</p>
+            <button class="download" style="background: #dc3545;" onclick="deleteDatabase()">🗑️ SUPPRIMER BASE DE DONNÉES</button>
+        </div>
+
+        <div id="output"></div>
+    </div>
+
+    <script>
+        function log(message, type = 'info') {
+            const output = document.getElementById('output');
+            const timestamp = new Date().toLocaleTimeString();
+            const colors = {
+                info: '#0066cc',
+                success: '#00C851',
+                error: '#ff4444',
+                warning: '#ffbb33'
+            };
+            output.innerHTML += `<div style="color: ${colors[type]}; margin: 5px 0;">[${timestamp}] ${message}</div>`;
+            output.scrollTop = output.scrollHeight;
+        }
+
+        function clearLog() {
+            document.getElementById('output').innerHTML = '';
+        }
+
+        async function openDB() {
+            return new Promise((resolve, reject) => {
+                const request = indexedDB.open('MangagisteDB');
+                request.onsuccess = (e) => resolve(e.target.result);
+                request.onerror = (e) => reject(e.target.error);
+            });
+        }
+
+        async function exportAllData() {
+            clearLog();
+            log('💾 Début de l\'export...', 'info');
+
+            try {
+                const db = await openDB();
+                
+                // Export users
+                const usersTransaction = db.transaction(['users'], 'readonly');
+                const usersStore = usersTransaction.objectStore('users');
+                const usersRequest = usersStore.getAll();
+
+                // Export mangas
+                const mangasTransaction = db.transaction(['mangas'], 'readonly');
+                const mangasStore = mangasTransaction.objectStore('mangas');
+                const mangasRequest = mangasStore.getAll();
+
+                usersRequest.onsuccess = () => {
+                    const users = usersRequest.result;
+                    log(`✅ ${users.length} utilisateur(s) exporté(s)`, 'success');
+                };
+
+                mangasRequest.onsuccess = () => {
+                    const mangas = mangasRequest.result;
+                    log(`✅ ${mangas.length} manga(s) exporté(s)`, 'success');
+
+                    const backupData = {
+                        exportDate: new Date().toISOString(),
+                        version: 1,
+                        users: usersRequest.result,
+                        mangas: mangas
+                    };
+
+                    // Télécharger le fichier
+                    const dataStr = JSON.stringify(backupData, null, 2);
+                    const dataBlob = new Blob([dataStr], {type: 'application/json'});
+                    const url = URL.createObjectURL(dataBlob);
+                    const link = document.createElement('a');
+                    link.href = url;
+                    link.download = `mangagiste-backup-${new Date().toISOString().split('T')[0]}.json`;
+                    link.click();
+
+                    log(`\n🎉 Sauvegarde téléchargée avec succès !`, 'success');
+                    log(`📦 Total: ${usersRequest.result.length} users + ${mangas.length} mangas`, 'info');
+                };
+
+                db.close();
+
+            } catch (error) {
+                log(`❌ Erreur: ${error.message}`, 'error');
+            }
+        }
+
+        async function importData() {
+            clearLog();
+            const file = document.getElementById('importFile').files[0];
+            
+            if (!file) {
+                log('❌ Aucun fichier sélectionné', 'error');
+                return;
+            }
+
+            log('📤 Lecture du fichier...', 'info');
+
+            const reader = new FileReader();
+            reader.onload = async (e) => {
+                try {
+                    const backupData = JSON.parse(e.target.result);
+                    log(`✅ Fichier lu: ${backupData.users.length} users, ${backupData.mangas.length} mangas`, 'success');
+                    log(`📅 Date de sauvegarde: ${new Date(backupData.exportDate).toLocaleString()}`, 'info');
+
+                    const db = await openDB();
+
+                    // Import users
+                    const usersTransaction = db.transaction(['users'], 'readwrite');
+                    const usersStore = usersTransaction.objectStore('users');
+                    
+                    let usersImported = 0;
+                    for (const user of backupData.users) {
+                        try {
+                            await usersStore.add(user);
+                            usersImported++;
+                        } catch (err) {
+                            log(`⚠️ User déjà existant: ${user.email}`, 'warning');
+                        }
+                    }
+
+                    log(`✅ ${usersImported} utilisateur(s) importé(s)`, 'success');
+
+                    // Import mangas
+                    const mangasTransaction = db.transaction(['mangas'], 'readwrite');
+                    const mangasStore = mangasTransaction.objectStore('mangas');
+                    
+                    let mangasImported = 0;
+                    for (const manga of backupData.mangas) {
+                        try {
+                            await mangasStore.add(manga);
+                            mangasImported++;
+                        } catch (err) {
+                            log(`⚠️ Manga déjà existant`, 'warning');
+                        }
+                    }
+
+                    log(`✅ ${mangasImported} manga(s) importé(s)`, 'success');
+                    log(`\n🎉 Import terminé avec succès !`, 'success');
+
+                    db.close();
+
+                } catch (error) {
+                    log(`❌ Erreur: ${error.message}`, 'error');
+                }
+            };
+
+            reader.readAsText(file);
+        }
+
+        async function showCurrentData() {
+            clearLog();
+            log('🔍 Analyse de la base de données...', 'info');
+
+            try {
+                const db = await openDB();
+
+                // Users
+                const usersTransaction = db.transaction(['users'], 'readonly');
+                const usersStore = usersTransaction.objectStore('users');
+                const usersRequest = usersStore.getAll();
+
+                // Mangas
+                const mangasTransaction = db.transaction(['mangas'], 'readonly');
+                const mangasStore = mangasTransaction.objectStore('mangas');
+                const mangasRequest = mangasStore.getAll();
+
+                usersRequest.onsuccess = () => {
+                    const users = usersRequest.result;
+                    log(`\n👥 UTILISATEURS (${users.length}):`, 'info');
+                    users.forEach((user, i) => {
+                        log(`  ${i+1}. ${user.username} (${user.email})`, 'info');
+                    });
+                };
+
+                mangasRequest.onsuccess = () => {
+                    const mangas = mangasRequest.result;
+                    log(`\n📚 MANGAS (${mangas.length}):`, 'info');
+                    mangas.forEach((manga, i) => {
+                        const titre = manga.titres.french || manga.titres.korean || manga.titres.japanese || 'Sans titre';
+                        log(`  ${i+1}. ${titre} (${manga.volumes.length} volumes)`, 'info');
+                    });
+
+                    if (mangas.length === 0) {
+                        log(`\n⚠️ Aucun manga trouvé`, 'warning');
+                    }
+                };
+
+                db.close();
+
+            } catch (error) {
+                log(`❌ Erreur: ${error.message}`, 'error');
+            }
+        }
+
+        async function deleteDatabase() {
+            if (!confirm('⚠️⚠️⚠️ ATTENTION ⚠️⚠️⚠️\n\nCeci va SUPPRIMER TOUTE la base de données !\n\nVous allez perdre:\n- Tous les utilisateurs\n- Tous les mangas\n- Toutes les données\n\nÊtes-vous ABSOLUMENT SÛR ?')) {
+                return;
+            }
+
+            clearLog();
+            log('🗑️ Suppression de la base de données...', 'warning');
+
+            try {
+                const request = indexedDB.deleteDatabase('MangagisteDB');
+                
+                request.onsuccess = () => {
+                    log('✅ Base de données supprimée', 'success');
+                    log('💡 Rechargez la page pour créer une nouvelle base', 'info');
+                };
+
+                request.onerror = () => {
+                    log('❌ Erreur lors de la suppression', 'error');
+                };
+
+            } catch (error) {
+                log(`❌ Erreur: ${error.message}`, 'error');
+            }
+        }
+
+        window.onload = () => {
+            log('🚀 Outil de sauvegarde chargé', 'success');
+            log('💡 Utilisez "AFFICHER DONNÉES ACTUELLES" pour voir ce qui reste\n', 'info');
+        };
+    </script>
+</body>
+</html>

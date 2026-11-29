@@ -1,0 +1,16 @@
+{
+  "name": "mangagiste-desktop",
+  "version": "1.0.0",
+  "description": "Mangagiste - version PC",
+  "main": "main.cjs",
+  "author": "Mangagiste",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "package": "electron-packager . Mangagiste --platform=win32 --arch=x64 --icon=icon.ico --out=release --overwrite --no-asar --ignore=\"^/release\" --ignore=\"^/README\" --ignore=\"^/package-lock\""
+  },
+  "devDependencies": {
+    "@electron/packager": "^20.3.0",
+    "electron": "^44.5.1"
+  }
+}
