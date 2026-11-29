@@ -28,11 +28,45 @@ function collectibleSignature(c: Partial<Collectible>): string {
   return `${c.type}::${(c.titre || '').trim().toLowerCase()}::${(c.createur || '').trim().toLowerCase()}`;
 }
 
+// Lecture complète élément par élément : une seule requête "select *" sur
+// toute la collection (avec toutes les images) dépasse le délai du serveur.
+async function mapLimit<T, R>(items: T[], limit: number, fn: (x: T) => Promise<R>): Promise<R[]> {
+  const out: R[] = new Array(items.length);
+  let next = 0;
+  const workers = Array.from({ length: Math.min(limit, items.length) }, async () => {
+    while (next < items.length) {
+      const i = next++;
+      let lastErr: unknown;
+      for (let attempt = 0; attempt < 3; attempt++) {
+        try {
+          out[i] = await fn(items[i]);
+          lastErr = undefined;
+          break;
+        } catch (e) {
+          lastErr = e;
+          await new Promise((r) => setTimeout(r, 500 * (attempt + 1)));
+        }
+      }
+      if (lastErr) throw lastErr;
+    }
+  });
+  await Promise.all(workers);
+  return out;
+}
+
+async function getAllMangasFull(userId: string): Promise<Manga[]> {
+  const list = await mangaRepository.getAllForUserSummary(userId);
+  const full = await mapLimit(list, 4, async (m) => (m.id != null ? await mangaRepository.getById(m.id as number) : m));
+  return full.filter((m): m is Manga => !!m);
+}
+
 async function getAllCollectiblesForUser(userId: string): Promise<Collectible[]> {
   const lists = await Promise.all(
-    ALL_COLLECTIBLE_TYPES.map((type) => collectibleRepository.getAllForUserAndType(userId, type))
+    ALL_COLLECTIBLE_TYPES.map((type) => collectibleRepository.getSummaryForUserAndType(userId, type))
   );
-  return lists.flat();
+  const all = lists.flat();
+  const full = await mapLimit(all, 4, async (c) => (c.id != null ? await collectibleRepository.getById(c.id as number) : c));
+  return full.filter((c): c is Collectible => !!c);
 }
 
 // Lecture tolérante d'un fichier de sauvegarde : retire le BOM éventuel et
@@ -51,7 +85,7 @@ class AutoBackupService {
   // SAUVEGARDE AUTOMATIQUE / MANUELLE
   async createBackup(userId: string): Promise<boolean> {
     try {
-      const mangas = await mangaRepository.getAllForUser(userId);
+      const mangas = await getAllMangasFull(userId);
       const collectibles = await getAllCollectiblesForUser(userId);
 
       const backupData: BackupData = {
@@ -80,7 +114,7 @@ class AutoBackupService {
   // TÉLÉCHARGEMENT DU FICHIER JSON (le plus sûr)
   async downloadBackup(userId: string): Promise<void> {
     try {
-      const mangas = await mangaRepository.getAllForUser(userId);
+      const mangas = await getAllMangasFull(userId);
       const collectibles = await getAllCollectiblesForUser(userId);
 
       const backupData: BackupData = {
@@ -122,7 +156,7 @@ class AutoBackupService {
       }
     } catch (error) {
       console.error('❌ Erreur téléchargement:', error);
-      alert('Erreur lors de l’extraction des données.');
+      alert('Erreur lors de l’extraction des données.' + ((error as any)?.message ? ` (${(error as any).message})` : ''));
     }
   }
 
@@ -132,7 +166,7 @@ class AutoBackupService {
     backupData: BackupData,
     currentUserId: string
   ): Promise<{ mangasAdded: number; mangasSkipped: number; itemsAdded: number; itemsSkipped: number }> {
-    const existingMangas = await mangaRepository.getAllForUser(currentUserId);
+    const existingMangas = await mangaRepository.getAllForUserSummary(currentUserId);
     const existingSignatures = new Set<string>();
     existingMangas.forEach((m) => mangaSignature(m).forEach((sig) => existingSignatures.add(sig)));
 
@@ -154,7 +188,11 @@ class AutoBackupService {
     }
     if (mangasToAdd.length > 0) await mangaRepository.bulkAdd(mangasToAdd);
 
-    const existingItems = await getAllCollectiblesForUser(currentUserId);
+    const existingItems = (
+      await Promise.all(
+        ALL_COLLECTIBLE_TYPES.map((type) => collectibleRepository.getSummaryForUserAndType(currentUserId, type))
+      )
+    ).flat();
     const existingItemSignatures = new Set(existingItems.map(collectibleSignature));
 
     let itemsAdded = 0;
