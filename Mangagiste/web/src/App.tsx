@@ -589,8 +589,7 @@ function AppContent() {
             <input
               ref={fileInputRef}
               type="file"
-              accept="application/json,.json"
-              onChange={handleImportFile}
+                            onChange={handleImportFile}
               className="hidden"
             />
 
@@ -614,8 +613,7 @@ function AppContent() {
             <input
               ref={volumesFileInputRef}
               type="file"
-              accept="application/json,.json"
-              onChange={handleRestoreVolumesFile}
+                            onChange={handleRestoreVolumesFile}
               className="hidden"
             />
 

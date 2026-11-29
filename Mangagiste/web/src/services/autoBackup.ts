@@ -35,6 +35,15 @@ async function getAllCollectiblesForUser(userId: string): Promise<Collectible[]>
   return lists.flat();
 }
 
+// Lecture tolérante d'un fichier de sauvegarde : retire le BOM éventuel et
+// accepte un tableau de mangas seul ou une enveloppe { data: { mangas } }.
+function parseBackupText(text: string): BackupData {
+  const raw = JSON.parse(text.replace(/^\uFEFF/, '').trim());
+  if (Array.isArray(raw)) return { exportDate: '', version: 0, mangas: raw };
+  if (raw && !Array.isArray(raw.mangas) && raw.data && Array.isArray(raw.data.mangas)) return raw.data;
+  return raw;
+}
+
 class AutoBackupService {
   private readonly BACKUP_KEY = 'mangagiste_auto_backup';
   private readonly BACKUP_TIMESTAMP_KEY = 'mangagiste_last_backup';
@@ -196,7 +205,7 @@ class AutoBackupService {
     // Étape 1 : lecture et analyse du fichier lui-même
     try {
       const text = await file.text();
-      backupData = JSON.parse(text);
+      backupData = parseBackupText(text);
     } catch (error) {
       console.error('❌ Erreur lecture fichier:', error);
       return { success: false, message: 'Impossible de lire ce fichier (JSON invalide).' };
@@ -245,7 +254,7 @@ class AutoBackupService {
   ): Promise<{ success: boolean; message: string }> {
     let backup: BackupData;
     try {
-      backup = JSON.parse(await file.text());
+      backup = parseBackupText(await file.text());
     } catch {
       return { success: false, message: 'Impossible de lire ce fichier (JSON invalide).' };
     }
